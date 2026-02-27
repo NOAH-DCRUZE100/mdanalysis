@@ -13,12 +13,18 @@ pr:
     include:
     - '*'  # must quote since "*" is a YAML reserved character; we want a string
 
-
 jobs:
 - job: Azure_Tests
   condition: and(succeeded(), ne(variables['Build.SourceBranch'], 'refs/heads/develop'))  # skip for PR merges
   variables:
     MPLBACKEND: agg
+    # Define the directory where pip downloads are stored based on the Operating System
+    ${{ if eq(variables['Agent.OS'], 'Windows_NT') }}:
+      PIP_CACHE_DIR: $(LocalAppData)\pip\Cache
+    ${{ if eq(variables['Agent.OS'], 'Darwin') }}:
+      PIP_CACHE_DIR: $(HOME)/Library/Caches/pip
+    ${{ if eq(variables['Agent.OS'], 'Linux') }}:
+      PIP_CACHE_DIR: $(HOME)/.cache/pip
   strategy:
     matrix:
         Win-Python311-64bit-full:
@@ -63,6 +69,17 @@ jobs:
       versionSpec: $(PYTHON_VERSION)
       addToPath: true
       architecture: $(PYTHON_ARCH)
+
+  # Added Caching Task: This must run before pip install steps
+  - task: Cache@2
+    inputs:
+      key: 'pip | "$(Agent.OS)" | "$(PYTHON_VERSION)" | "$(BUILD_TYPE)"'
+      restoreKeys: |
+        pip | "$(Agent.OS)" | "$(PYTHON_VERSION)"
+        pip | "$(Agent.OS)"
+      path: $(PIP_CACHE_DIR)
+    displayName: 'Cache pip dependencies'
+
   # a PEP518 compliant wheel build shoud be
   # able to build MDAnalysis in an isolated
   # environment *before* any deps are installed
